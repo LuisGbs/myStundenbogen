@@ -6,6 +6,11 @@ export interface BlockSize {
   minutes: Minutes
   /** Aus der Vorlage, noch nicht gestempelt – sein freier Platz ist „geplant“, nicht „offen“. */
   planned?: boolean
+  /**
+   * Minuten, die am Blockanfang wegfallen, weil eine zu kurze Mittagspause auf 30 min
+   * aufgerundet wird. Bis zu so viel dürfen feste Zeilen des Blocks gekürzt werden.
+   */
+  trimmed?: Minutes
 }
 
 /** Feste Minuten einer Zeile (Dauer, Prozent); null = Rest/Block-Rest (füllt den Block). */

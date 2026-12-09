@@ -252,15 +252,17 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
 
   const handleProps = (segment: TimelineSegment, block: TimelineBlock) => {
     const allocation = allocationById.get(segment.allocationId!)!
-    const max = maxSegmentMinutes(block, allocation)
+    // berechnete Dauer (nach aufgerundeter Mittagspause evtl. kürzer als gespeichert)
+    const current = shownResult.minutes[allocation.id] ?? allocation.value
+    const max = maxSegmentMinutes(block, allocation, current)
     return {
       role: 'slider',
       tabIndex: 0,
       'aria-label': `Dauer ${segmentName(allocation)}`,
       'aria-valuemin': MIN_SEGMENT_MINUTES,
       'aria-valuemax': max,
-      'aria-valuenow': allocation.value,
-      'aria-valuetext': formatDuration(allocation.value),
+      'aria-valuenow': current,
+      'aria-valuetext': formatDuration(current),
       onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
         if (e.button !== 0) return
         e.stopPropagation()
@@ -270,9 +272,9 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
           allocationId: allocation.id,
           maxMinutes: max,
           startX: e.clientX,
-          startValue: allocation.value,
+          startValue: current,
           pxPerMinute: frame.getBoundingClientRect().width / block.displayMinutes,
-          value: allocation.value,
+          value: current,
           committed: false,
         })
       },
@@ -299,7 +301,7 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
         const delta = ({ ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step } as Record<string, number>)[e.key]
         if (delta === undefined) return
         e.preventDefault()
-        commitResize(allocation.id, allocation.value + delta, max)
+        commitResize(allocation.id, current + delta, max)
       },
     }
   }
@@ -459,8 +461,8 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
           block={selectedBlock}
           locked={selectedLocked}
           blockRest={selected.mode === 'blockRest'}
-          minutes={selected.mode === 'timeline' ? selected.value : (shownResult.minutes[selected.id] ?? 0)}
-          maxMinutes={maxSegmentMinutes(selectedBlock, selected)}
+          minutes={shownResult.minutes[selected.id] ?? (selected.mode === 'timeline' ? selected.value : 0)}
+          maxMinutes={maxSegmentMinutes(selectedBlock, selected, shownResult.minutes[selected.id] ?? null)}
           projectName={projectById.get(selected.projectId)?.name ?? '?'}
           official={bookingTarget(projectById.get(selected.projectId), activityById.get(selected.activityTypeId))}
           openTasks={totalOpen(openTaskCounts(tasks ?? []).get(selected.projectId))}
@@ -473,7 +475,7 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
             }))
           }
           onDuration={(minutes) => {
-            const max = maxSegmentMinutes(selectedBlock, selected)
+            const max = maxSegmentMinutes(selectedBlock, selected, shownResult.minutes[selected.id] ?? null)
             const clamped = resizeSegment(day.allocations, selected.id, minutes, max).find((a) => a.id === selected.id)!.value
             commitResize(selected.id, minutes, max)
             return clamped

@@ -1,9 +1,10 @@
 import { analyzeBlocks } from './dayTotal'
 import { clockToMinutes } from './duration'
+import { isLunchCandidate, LUNCH_MINUTES } from './lunchBreak'
 import type { Day, Minutes, TemplateBlock } from './types'
 
 /** Vorgeschriebene Pause: einmal am Tag mindestens so lange am Stück. */
-export const MIN_BREAK_MINUTES = 30
+export const MIN_BREAK_MINUTES = LUNCH_MINUTES
 
 /** Arbeitszeit der Vorlage „normaler Arbeitstag“ (z.B. 9:00) = Tagesziel mit Überstunden. */
 export function templateMinutes(template: TemplateBlock[]): Minutes {
@@ -38,7 +39,8 @@ export interface EndTimes {
 export function endTimes(day: Day, nowMinutes: Minutes): EndTimes | null {
   if (day.timeMode !== 'blocks') return null
   const real = day.blocks.filter((b) => !b.planned)
-  const worked = analyzeBlocks(real, nowMinutes).total
+  const analysis = analyzeBlocks(real, nowMinutes, day.date)
+  const worked = analysis.total
   const ranges = real
     .map((b) => ({ start: clockToMinutes(b.start), end: b.end === null ? nowMinutes : clockToMinutes(b.end) }))
     .sort((a, b) => a.start - b.start)
@@ -47,7 +49,8 @@ export function endTimes(day: Day, nowMinutes: Minutes): EndTimes | null {
 
   let state: EndTimes['state']
   let resume = nowMinutes
-  let breakDone = longestGap >= MIN_BREAK_MINUTES
+  // Eine zu kurze Mittagspause wird auf 30 min aufgerundet – damit ist die Pflichtpause erfüllt.
+  let breakDone = longestGap >= MIN_BREAK_MINUTES || analysis.lunch !== null
   let breakAdded = 0
   if (running) {
     state = 'running'
@@ -61,8 +64,14 @@ export function endTimes(day: Day, nowMinutes: Minutes): EndTimes | null {
     const lastEnd = ranges.at(-1)!.end
     if (lastEnd > nowMinutes) return null
     if (!breakDone) {
-      resume = Math.max(nowMinutes, lastEnd + MIN_BREAK_MINUTES)
       breakDone = nowMinutes - lastEnd >= MIN_BREAK_MINUTES
+      if (isLunchCandidate(lastEnd)) {
+        // Mittagspause: Früher zurückkommen zählt nicht, es geht erst nach 30 min weiter.
+        resume = Math.max(nowMinutes, lastEnd + MIN_BREAK_MINUTES)
+      } else if (!breakDone) {
+        // Kurze Pause außerhalb der Mittagszeit: Die Mittagspause kommt noch dazu.
+        breakAdded = MIN_BREAK_MINUTES
+      }
     }
   }
   return {

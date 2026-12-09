@@ -926,3 +926,16 @@ button.end-times__tile:focus-visible {
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* zu kurze Mittagspause: auf 30 min aufgerundet – gestempelte Zeit bleibt im Feld */
+.block-row__lunch {
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 450;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  white-space: nowrap;
+  cursor: help;
+}
