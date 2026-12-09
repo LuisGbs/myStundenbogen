@@ -510,7 +510,9 @@ export function NoteInput({
 }
 
 function DayStatus({ result, day }: { result: AllocationResult; day: Day }) {
-  const { total, allocated, open, status } = result
+  const { allocated, open, planned, status } = result
+  // Bezug ohne geplante Blöcke: die lassen sich erst nach dem Stempeln verteilen
+  const total = result.total === null ? null : result.total - planned
   const percent = total ? Math.min(100, (allocated / total) * 100) : 0
   const proportional = day.fillStrategy === 'proportional' && !hasDayRest(day.allocations)
 
@@ -523,7 +525,7 @@ function DayStatus({ result, day }: { result: AllocationResult; day: Day }) {
       text = 'Die Arbeitszeit fehlt noch – Prozent- und Rest-Zeilen werden berechnet, sobald sie eingetragen ist.'
       break
     case 'ok':
-      text = `${formatDuration(total ?? 0)} vollständig verteilt`
+      text = total ? `${formatDuration(total)} vollständig verteilt` : 'Noch nichts gestempelt'
       break
     case 'open':
       text = `${formatDuration(allocated)} von ${formatDuration(total ?? 0)} verteilt · noch ${formatDuration(open)} offen`
@@ -539,8 +541,14 @@ function DayStatus({ result, day }: { result: AllocationResult; day: Day }) {
         <div className="progress__bar" style={{ width: `${percent}%` }} />
       </div>
       <p>
-        {status === 'ok' && <Icon name="check" />}
+        {status === 'ok' && !!total && <Icon name="check" />}
         {(status === 'over' || status === 'open') && <Icon name="alert" />} {text}
+        {planned > 0 && (
+          <span className="muted" data-testid="day-status-planned">
+            {' '}
+            · + {formatDuration(planned)} geplant
+          </span>
+        )}
         {proportional && <span className="badge">proportional aufgefüllt</span>}
       </p>
     </div>

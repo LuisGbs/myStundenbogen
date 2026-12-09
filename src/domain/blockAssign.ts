@@ -4,6 +4,8 @@ import type { Allocation, Minutes } from './types'
 export interface BlockSize {
   id: string
   minutes: Minutes
+  /** Aus der Vorlage, noch nicht gestempelt – sein freier Platz ist „geplant“, nicht „offen“. */
+  planned?: boolean
 }
 
 /** Feste Minuten einer Zeile (Dauer, Prozent); null = Rest/Block-Rest (füllt den Block). */

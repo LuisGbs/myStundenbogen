@@ -409,7 +409,8 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
                 }
                 const allocation = s.allocationId ? allocationById.get(s.allocationId) : undefined
                 const color = allocation ? projectById.get(allocation.projectId)?.color : undefined
-                const name = segmentName(allocation)
+                // Freier Platz in einem geplanten Block: Platzhalter, noch nicht verteilbar
+                const name = s.kind === 'open' && block.planned ? 'geplant' : segmentName(allocation)
                 const movable = s.kind === 'bound' || s.kind === 'blockRest'
                 return (
                   <div

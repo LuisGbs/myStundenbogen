@@ -56,7 +56,9 @@ test('„Gerade“: Projekt läuft mit, Wechsel hält das alte an, Ausstempeln b
   await expect(rows.nth(2).getByTestId('alloc-result')).toHaveText('0:15')
   // Vormittag 07:05–08:50 voll verteilt; der Nachmittag ist noch die Vorlage (geplant)
   await expect(page.getByLabel('Block 1 Ende')).toHaveValue('08:50')
-  await expect(page.getByTestId('day-status')).toContainText('1:45 von 6:12 verteilt')
+  await expect(page.getByTestId('day-status')).toContainText('1:45 vollständig verteilt')
+  await expect(page.getByTestId('day-status-planned')).toHaveText(' · + 4:27 geplant')
+  await expect(page.getByTestId('day-status')).toHaveClass(/day-status--ok/)
 })
 
 test('„Gerade“: Notiz zur laufenden Buchung und Aufgabe mit ▶ wählen', async ({ page }) => {

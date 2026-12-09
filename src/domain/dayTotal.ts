@@ -121,8 +121,11 @@ export function dayRanges(day: Day, nowMinutes: Minutes | null = null): DayRange
 }
 
 /** Dauer je gültigem Block in zeitlicher Reihenfolge – für Blockzuordnung und „Rest im Block“. */
-export function blockDurations(day: Day, nowMinutes: Minutes | null = null): { id: string; minutes: Minutes }[] {
+export function blockDurations(
+  day: Day,
+  nowMinutes: Minutes | null = null,
+): { id: string; minutes: Minutes; planned: boolean }[] {
   return dayRanges(day, nowMinutes)
     .sort((a, b) => a.start - b.start)
-    .map((r) => ({ id: r.id, minutes: r.end - r.start }))
+    .map((r) => ({ id: r.id, minutes: r.end - r.start, planned: r.planned }))
 }
