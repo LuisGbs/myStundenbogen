@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDay, summarizeDay } from './day'
 import { analyzeBlocks, blockDurations, dayRanges, stampedMinutes } from './dayTotal'
-import { lunchRounding } from './lunchBreak'
+import { LUNCH_ROUNDING_FROM, lunchRounding } from './lunchBreak'
 import type { Allocation, Day, TimeBlock } from './types'
 
+const D = '2026-12-09'
 const at = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number)
   return h * 60 + m
@@ -29,7 +30,7 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       { id: 'am', start: '07:00', end: '11:30' },
       { id: 'pm', start: '11:58', end: '16:30' },
     ]
-    expect(lunchRounding(blocks)).toEqual({
+    expect(lunchRounding(blocks, null, D)).toEqual({
       blockId: 'pm',
       breakStart: at('11:30'),
       returnedAt: at('11:58'),
@@ -37,8 +38,8 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       added: 2,
     })
     // 4:30 + 4:30 statt 4:30 + 4:32
-    expect(analyzeBlocks(blocks).total).toBe(540)
-    expect(analyzeBlocks(blocks).perBlock).toEqual([270, 270])
+    expect(analyzeBlocks(blocks, null, D).total).toBe(540)
+    expect(analyzeBlocks(blocks, null, D).perBlock).toEqual([270, 270])
   })
 
   it('Pause ≥ 30 min: nichts aufrunden', () => {
@@ -46,7 +47,7 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       lunchRounding([
         { id: 'am', start: '07:00', end: '11:30' },
         { id: 'pm', start: '12:05', end: '16:30' },
-      ]),
+      ], null, D),
     ).toBeNull()
   })
 
@@ -55,8 +56,8 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       { id: 'a', start: '07:00', end: '09:00' },
       { id: 'b', start: '09:10', end: '11:00' },
     ]
-    expect(lunchRounding(blocks)).toBeNull()
-    expect(analyzeBlocks(blocks).total).toBe(230)
+    expect(lunchRounding(blocks, null, D)).toBeNull()
+    expect(analyzeBlocks(blocks, null, D).total).toBe(230)
   })
 
   it('längere Pause außerhalb der Mittagszeit (09:30, 20 min) wird nicht aufgerundet', () => {
@@ -64,7 +65,7 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       lunchRounding([
         { id: 'a', start: '07:00', end: '09:30' },
         { id: 'b', start: '09:50', end: '12:00' },
-      ]),
+      ], null, D),
     ).toBeNull()
   })
 
@@ -73,7 +74,7 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       lunchRounding([
         { id: 'a', start: '07:00', end: '11:30' },
         { id: 'b', start: '11:40', end: '16:00' },
-      ]),
+      ], null, D),
     ).toBeNull()
   })
 
@@ -83,8 +84,8 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       { id: 'b', start: '09:10', end: '11:45' },
       { id: 'c', start: '12:10', end: '16:30' },
     ]
-    expect(lunchRounding(blocks)).toMatchObject({ blockId: 'c', countsFrom: at('12:15'), added: 5 })
-    expect(analyzeBlocks(blocks).perBlock).toEqual([120, 155, 255])
+    expect(lunchRounding(blocks, null, D)).toMatchObject({ blockId: 'c', countsFrom: at('12:15'), added: 5 })
+    expect(analyzeBlocks(blocks, null, D).perBlock).toEqual([120, 155, 255])
   })
 
   it('zwei Kandidaten: nur der längere wird aufgerundet (höchstens einer pro Tag)', () => {
@@ -93,7 +94,7 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       { id: 'b', start: '11:16', end: '12:30' },
       { id: 'c', start: '12:55', end: '16:00' },
     ]
-    expect(lunchRounding(blocks)).toMatchObject({ blockId: 'c', added: 5 })
+    expect(lunchRounding(blocks, null, D)).toMatchObject({ blockId: 'c', added: 5 })
   })
 
   it('eine 30-min-Pause später am Tag hebt die Aufrundung auf', () => {
@@ -102,7 +103,7 @@ describe('Mittagspause auf 30 min aufrunden', () => {
         { id: 'a', start: '07:00', end: '11:30' },
         { id: 'b', start: '11:50', end: '13:00' },
         { id: 'c', start: '13:30', end: '16:00' },
-      ]),
+      ], null, D),
     ).toBeNull()
   })
 
@@ -111,7 +112,7 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       lunchRounding([
         { id: 'am', start: '07:00', end: '11:40' },
         { id: 'pm', start: '12:03', end: '16:30', planned: true },
-      ]),
+      ], null, D),
     ).toBeNull()
   })
 
@@ -120,9 +121,23 @@ describe('Mittagspause auf 30 min aufrunden', () => {
       { id: 'am', start: '07:00', end: '11:30' },
       { id: 'pm', start: '11:58', end: null },
     ]
-    expect(analyzeBlocks(blocks, at('11:59')).perBlock).toEqual([270, 0])
-    expect(analyzeBlocks(blocks, at('12:10')).perBlock).toEqual([270, 10])
+    expect(analyzeBlocks(blocks, at('11:59'), D).perBlock).toEqual([270, 0])
+    expect(analyzeBlocks(blocks, at('12:10'), D).perBlock).toEqual([270, 10])
     expect(stampedMinutes(day(blocks), at('12:10'))).toBe(280)
+  })
+
+  it('erst ab dem Stichtag: ältere Tage bleiben unverändert', () => {
+    const blocks: TimeBlock[] = [
+      { id: 'am', start: '07:00', end: '11:30' },
+      { id: 'pm', start: '11:58', end: '16:30' },
+    ]
+    expect(LUNCH_ROUNDING_FROM).toBe('2026-12-09')
+    expect(lunchRounding(blocks, null, '2026-12-08')).toBeNull()
+    expect(lunchRounding(blocks)).toBeNull() // ohne Datum nie
+    expect(analyzeBlocks(blocks, null, '2026-12-08').total).toBe(542)
+    expect(stampedMinutes({ ...day(blocks), date: '2026-11-30' })).toBe(542)
+    expect(dayRanges({ ...day(blocks), date: '2026-11-30' })[1].stampedStart).toBeUndefined()
+    expect(stampedMinutes({ ...day(blocks), date: '2027-01-04' })).toBe(540)
   })
 
   it('Zeitraum zeigt Beginn 12:00 und behält die gestempelte 11:58', () => {

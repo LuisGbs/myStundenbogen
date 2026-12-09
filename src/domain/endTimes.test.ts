@@ -74,9 +74,11 @@ describe('Bis wann arbeiten (Soll/Ziel, mit 30 min Pause)', () => {
   })
 })
 
+const dec9 = (blocks: TimeBlock[]): Day => ({ ...day(blocks), date: '2026-12-09' })
+
 describe('Gehen um … mit aufgerundeter Mittagspause', () => {
   it('nach 28 min zurück: Pause gilt als genommen, gerechnet ab 12:00', () => {
-    const d = day([
+    const d = dec9([
       { id: 'am', start: '07:00', end: '11:30' },
       { id: 'pm', start: '11:58', end: null },
     ])
@@ -87,7 +89,7 @@ describe('Gehen um … mit aufgerundeter Mittagspause', () => {
   })
 
   it('kurze Pause am Vormittag: weiter ab jetzt, Mittagspause kommt noch dazu', () => {
-    const d = day([{ id: 'a', start: '07:00', end: '09:30' }])
+    const d = dec9([{ id: 'a', start: '07:00', end: '09:30' }])
     expect(endTimes(d, at('09:35'))).toMatchObject({ state: 'break', resume: at('09:35'), breakAdded: 30 })
   })
 })

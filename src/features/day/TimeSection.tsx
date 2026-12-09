@@ -155,7 +155,7 @@ function BlocksEditor({
 }: Omit<Props, 'worked' | 'planned' | 'balance'> & { expected: ExpectedEnd | null; totals: ReactNode }) {
   // laufender Block: Rest bis „voraussichtlich gehen“ als grauer Hinweis
   const rest = runningRest(expected, nowMinutes)
-  const analysis = analyzeBlocks(day.blocks, nowMinutes)
+  const analysis = analyzeBlocks(day.blocks, nowMinutes, day.date)
   const running = day.blocks.find((b) => b.end === null)
   const isRunning = (b: TimeBlock) => b.end === null && analysis.running
 

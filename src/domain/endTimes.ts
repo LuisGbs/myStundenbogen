@@ -39,7 +39,7 @@ export interface EndTimes {
 export function endTimes(day: Day, nowMinutes: Minutes): EndTimes | null {
   if (day.timeMode !== 'blocks') return null
   const real = day.blocks.filter((b) => !b.planned)
-  const analysis = analyzeBlocks(real, nowMinutes)
+  const analysis = analyzeBlocks(real, nowMinutes, day.date)
   const worked = analysis.total
   const ranges = real
     .map((b) => ({ start: clockToMinutes(b.start), end: b.end === null ? nowMinutes : clockToMinutes(b.end) }))

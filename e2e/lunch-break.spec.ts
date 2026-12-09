@@ -9,7 +9,7 @@ test('zu kurze Mittagspause: auf 30 min aufgerundet, gestempelte Zeit bleibt sic
   await expect(page.locator('.item-row input[aria-label="Projektname"]')).toHaveValue('Revit')
 
   // Vorlage 07:00–11:33 + 12:03–16:30; Nachmittag (4:27) komplett auf Revit
-  await page.goto('/#/tag/2026-10-14')
+  await page.goto('/#/tag/2026-12-16')
   const timeline = page.getByTestId('timeline')
   await timeline.getByTestId('timeline-chip-Revit').dragTo(timeline.getByTestId('timeline-block-1'))
   const slider = timeline.getByTestId('segment-Revit · Büro').getByRole('slider')

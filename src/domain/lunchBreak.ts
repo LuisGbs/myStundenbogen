@@ -1,5 +1,5 @@
 import { clockToMinutes } from './duration'
-import type { Minutes, TimeBlock } from './types'
+import type { ISODate, Minutes, TimeBlock } from './types'
 
 /**
  * Pflicht-Mittagspause wie in der Firmensoftware: Wer nach weniger als 30 min aus
@@ -15,6 +15,12 @@ import type { Minutes, TimeBlock } from './types'
  * Von mehreren Kandidaten zählt die längste (bei Gleichstand die frühere) – aufgerundet
  * wird höchstens eine Pause pro Tag.
  */
+
+/**
+ * Erst ab diesem Tag wird aufgerundet – ältere Tage bleiben, wie sie damals gerechnet
+ * und in die Firmensoftware übertragen wurden.
+ */
+export const LUNCH_ROUNDING_FROM: ISODate = '2026-12-09'
 
 /** Mindestpause am Stück (einmal pro Tag). */
 export const LUNCH_MINUTES = 30
@@ -51,8 +57,14 @@ export function isLunchCandidate(breakStart: Minutes): boolean {
  * Pause ≥ 30 min, keine passende Lücke oder noch keine Rückkehr).
  * Nur echte (gestempelte) Blöcke zählen; geplante Vorlage-Blöcke bleiben, wie sie sind.
  * `nowMinutes` nur für heute: Dann zählt ein laufender Block als gültig.
+ * `date` = Tag der Blöcke; ohne Datum oder vor LUNCH_ROUNDING_FROM wird nie aufgerundet.
  */
-export function lunchRounding(blocks: TimeBlock[], nowMinutes: Minutes | null = null): LunchRounding | null {
+export function lunchRounding(
+  blocks: TimeBlock[],
+  nowMinutes: Minutes | null = null,
+  date: ISODate | null = null,
+): LunchRounding | null {
+  if (date === null || date < LUNCH_ROUNDING_FROM) return null
   const ranges = blocks
     .filter((b) => !b.planned)
     .flatMap((b) => {

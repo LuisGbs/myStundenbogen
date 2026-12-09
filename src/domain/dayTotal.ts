@@ -1,6 +1,6 @@
 import { clockToMinutes } from './duration'
 import { countedStart, lunchRounding, type LunchRounding } from './lunchBreak'
-import type { Day, Minutes, TimeBlock } from './types'
+import type { Day, ISODate, Minutes, TimeBlock } from './types'
 
 export type BlockIssue =
   | { kind: 'end-before-start'; blockId: string }
@@ -23,11 +23,16 @@ export interface BlockAnalysis {
  * @param nowMinutes Minuten seit Mitternacht, nur für den heutigen Tag übergeben:
  *   Dann zählt ein offener Block bis jetzt. Sonst gilt ein offener Block als Fehler.
  */
-export function analyzeBlocks(blocks: TimeBlock[], nowMinutes: Minutes | null = null): BlockAnalysis {
+export function analyzeBlocks(
+  blocks: TimeBlock[],
+  nowMinutes: Minutes | null = null,
+  /** Tag der Blöcke – nötig, damit eine zu kurze Mittagspause aufgerundet wird (siehe lunchBreak.ts). */
+  date: ISODate | null = null,
+): BlockAnalysis {
   const issues: BlockIssue[] = []
   let running = false
   const ranges: { id: string; start: Minutes; end: Minutes }[] = []
-  const lunch = lunchRounding(blocks, nowMinutes)
+  const lunch = lunchRounding(blocks, nowMinutes, date)
 
   const perBlock = blocks.map((b): Minutes | null => {
     const start = clockToMinutes(b.start)
@@ -68,7 +73,7 @@ export function analyzeBlocks(blocks: TimeBlock[], nowMinutes: Minutes | null = 
 export function workedMinutes(day: Day, nowMinutes: Minutes | null = null): Minutes | null {
   if (day.timeMode === 'total') return day.totalMinutes
   if (day.blocks.length === 0) return null
-  return analyzeBlocks(day.blocks, nowMinutes).total
+  return analyzeBlocks(day.blocks, nowMinutes, day.date).total
 }
 
 /**
@@ -81,7 +86,7 @@ export function stampedMinutes(day: Day, nowMinutes: Minutes | null = null): Min
   if (day.timeMode === 'total') return day.totalMinutes
   const real = day.blocks.filter((b) => !b.planned)
   if (real.length === 0) return null
-  return analyzeBlocks(real, nowMinutes).total
+  return analyzeBlocks(real, nowMinutes, day.date).total
 }
 
 /** Noch geplante (nicht gestempelte) Zeit des Tages, z.B. der Nachmittag aus der Vorlage. */
@@ -118,7 +123,7 @@ export function dayRanges(day: Day, nowMinutes: Minutes | null = null): DayRange
       ? [{ id: TOTAL_BLOCK_ID, index: 0, start: 0, end: day.totalMinutes, running: false, planned: false }]
       : []
   }
-  const lunch = lunchRounding(day.blocks, nowMinutes)
+  const lunch = lunchRounding(day.blocks, nowMinutes, day.date)
   return day.blocks.flatMap((b, index): DayRange[] => {
     const stamped = clockToMinutes(b.start)
     const running = b.end === null
