@@ -18,7 +18,12 @@ export interface AllocationResult {
   /** Block je Zeile (Allocation-ID → Block-ID); null = der Tag hat keine Blöcke. */
   blockOf: Record<string, string | null>
   allocated: Minutes
-  /** total − allocated; negativ = überbucht. 0, wenn keine Tageszeit bekannt ist. */
+  /**
+   * Freier Platz in geplanten Blöcken (Vorlage, noch nicht gestempelt): lässt sich
+   * noch nicht verteilen und zählt deshalb nicht als „offen“.
+   */
+  planned: Minutes
+  /** total − allocated − planned; negativ = überbucht. 0, wenn keine Tageszeit bekannt ist. */
   open: Minutes
   status: AllocationStatus
 }
@@ -77,7 +82,9 @@ export function resolveAllocations(
 
   if (allocations.length === 0) {
     const t = total ?? 0
-    return { total, minutes: {}, blockOf, allocated: 0, open: t, status: t > 0 ? 'open' : 'empty' }
+    const planned = Math.min(plannedFree(blocks, blockOf, {}), t)
+    const open = t - planned
+    return { total, minutes: {}, blockOf, allocated: 0, planned, open, status: t === 0 ? 'empty' : open > 0 ? 'open' : 'ok' }
   }
 
   if (total === null) {
@@ -91,7 +98,7 @@ export function resolveAllocations(
         minutes[a.id] = null
       }
     }
-    return { total, minutes, blockOf, allocated, open: 0, status: 'no-total' }
+    return { total, minutes, blockOf, allocated, planned: 0, open: 0, status: 'no-total' }
   }
 
   const exact = allocations.map((a) => fixedOf(a) ?? 0)
@@ -124,10 +131,26 @@ export function resolveAllocations(
   const minutes: Record<string, Minutes | null> = {}
   allocations.forEach((a, i) => (minutes[a.id] = rounded[i]))
   const allocated = rounded.reduce((s, v) => s + v, 0)
-  const open = total - allocated
+  const planned = Math.min(plannedFree(blocks, blockOf, minutes), Math.max(total - allocated, 0))
+  const open = total - allocated - planned
   const status: AllocationStatus =
     total === 0 && allocated === 0 ? 'empty' : open === 0 ? 'ok' : open > 0 ? 'open' : 'over'
-  return { total, minutes, blockOf, allocated, open, status }
+  return { total, minutes, blockOf, allocated, planned, open, status }
+}
+
+/** Freier Platz in geplanten Blöcken: Blockdauer minus die Zeilen, die dort stehen. */
+function plannedFree(
+  blocks: BlockSize[],
+  blockOf: Record<string, string | null>,
+  minutes: Record<string, Minutes | null>,
+): Minutes {
+  let free = 0
+  for (const block of blocks) {
+    if (!block.planned) continue
+    const used = Object.entries(blockOf).reduce((s, [id, b]) => s + (b === block.id ? (minutes[id] ?? 0) : 0), 0)
+    free += Math.max(block.minutes - used, 0)
+  }
+  return free
 }
 
 /**
