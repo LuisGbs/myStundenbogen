@@ -138,7 +138,7 @@ export function layoutTimeline(
       label:
         day.timeMode === 'total'
           ? `Gesamtzeit ${formatDuration(minutes)}`
-          : `${minutesToClock(r.start)}–${r.running ? 'jetzt' : minutesToClock(r.end)}${shown > minutes ? ` (bis ~${minutesToClock(r.start + shown)})` : ''}`,
+          : `${r.stampedStart !== undefined ? `${minutesToClock(r.stampedStart)}→` : ''}${minutesToClock(r.start)}–${r.running ? 'jetzt' : minutesToClock(r.end)}${shown > minutes ? ` (bis ~${minutesToClock(r.start + shown)})` : ''}`,
       running: r.running,
       planned: r.planned,
       ...axis(r.start, displayEnd(r)),
@@ -197,8 +197,13 @@ export function snapMinutes(minutes: Minutes): Minutes {
  * des Blocks (auch gesperrte h:mm/%) rücken nach, dürfen aber nicht über das
  * Blockende hinaus. Rest und Block-Rest zählen nicht – sie schrumpfen mit.
  */
-export function maxSegmentMinutes(block: Pick<TimelineBlock, 'minutes' | 'fixedMinutes'>, allocation: Allocation): Minutes {
-  const own = isFixedMode(allocation.mode) ? allocation.value : 0
+export function maxSegmentMinutes(
+  block: Pick<TimelineBlock, 'minutes' | 'fixedMinutes'>,
+  allocation: Allocation,
+  /** Berechnete Minuten der Zeile, falls sie vom gespeicherten Wert abweichen (gekürzt nach aufgerundeter Mittagspause). */
+  resolved: Minutes | null = null,
+): Minutes {
+  const own = isFixedMode(allocation.mode) ? (resolved ?? allocation.value) : 0
   return Math.max(block.minutes - (block.fixedMinutes - own), MIN_SEGMENT_MINUTES)
 }
 

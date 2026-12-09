@@ -102,13 +102,14 @@ export function resolveAllocations(
   }
 
   const exact = allocations.map((a) => fixedOf(a) ?? 0)
+  trimLunchOverflow(allocations, blocks, blockOf, exact)
 
   // Rest im Block: freier Platz des Blocks neben allen festen Zeilen, je Block auf Minuten gerundet.
   for (const block of blocks) {
     const inBlock = allocations.flatMap((a, i) => (blockOf[a.id] === block.id ? [i] : []))
     const rests = inBlock.filter((i) => allocations[i].mode === 'blockRest')
     if (rests.length === 0) continue
-    const fixed = inBlock.reduce((s, i) => s + (fixedOf(allocations[i]) ?? 0), 0)
+    const fixed = inBlock.reduce((s, i) => s + exact[i], 0)
     const free = Math.max(block.minutes - fixed, 0)
     roundPreservingSum(rests.map(() => free / rests.length)).forEach((m, k) => (exact[rests[k]] = m))
   }
@@ -136,6 +137,34 @@ export function resolveAllocations(
   const status: AllocationStatus =
     total === 0 && allocated === 0 ? 'empty' : open === 0 ? 'ok' : open > 0 ? 'open' : 'over'
   return { total, minutes, blockOf, allocated, planned, open, status }
+}
+
+/**
+ * Zu kurze Mittagspause: Der Block danach zählt erst ab Pausenbeginn + 30 min. Passen
+ * seine festen Zeilen (h:mm, Zeitleiste) dadurch nicht mehr hinein, werden sie vom
+ * Blockanfang her gekürzt – um den Überhang, höchstens um die aufgerundeten Minuten.
+ * So stimmt die Verteilung wieder minutengenau, eine schon vorher bestehende
+ * Überbuchung bleibt aber sichtbar. Ändert `exact` an Ort und Stelle.
+ */
+function trimLunchOverflow(
+  allocations: Allocation[],
+  blocks: BlockSize[],
+  blockOf: Record<string, string | null>,
+  exact: number[],
+): void {
+  for (const block of blocks) {
+    if (!block.trimmed) continue
+    const inBlock = allocations.flatMap((a, i) => (blockOf[a.id] === block.id ? [i] : []))
+    const used = inBlock.reduce((s, i) => s + exact[i], 0)
+    let cut = Math.min(used - block.minutes, block.trimmed)
+    for (const i of inBlock) {
+      if (cut <= 0) break
+      if (!isFixedMode(allocations[i].mode)) continue
+      const take = Math.min(exact[i], cut)
+      exact[i] -= take
+      cut -= take
+    }
+  }
 }
 
 /** Freier Platz in geplanten Blöcken: Blockdauer minus die Zeilen, die dort stehen. */

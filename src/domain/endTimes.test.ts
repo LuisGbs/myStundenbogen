@@ -73,3 +73,21 @@ describe('Bis wann arbeiten (Soll/Ziel, mit 30 min Pause)', () => {
     expect(endTimes({ ...emptyDay('2026-10-20'), timeMode: 'total', totalMinutes: 300 }, at('12:00'))).toBeNull()
   })
 })
+
+describe('Gehen um … mit aufgerundeter Mittagspause', () => {
+  it('nach 28 min zurück: Pause gilt als genommen, gerechnet ab 12:00', () => {
+    const d = day([
+      { id: 'am', start: '07:00', end: '11:30' },
+      { id: 'pm', start: '11:58', end: null },
+    ])
+    const e = endTimes(d, at('13:00'))!
+    expect(e).toMatchObject({ state: 'running', worked: 330, breakDone: true, breakAdded: 0 })
+    // wie bei einer echten Pause 11:30–12:00
+    expect(e.at(SOLL)).toBe(at('15:48'))
+  })
+
+  it('kurze Pause am Vormittag: weiter ab jetzt, Mittagspause kommt noch dazu', () => {
+    const d = day([{ id: 'a', start: '07:00', end: '09:30' }])
+    expect(endTimes(d, at('09:35'))).toMatchObject({ state: 'break', resume: at('09:35'), breakAdded: 30 })
+  })
+})

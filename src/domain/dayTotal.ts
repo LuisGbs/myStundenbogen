@@ -1,4 +1,5 @@
 import { clockToMinutes } from './duration'
+import { countedStart, lunchRounding, type LunchRounding } from './lunchBreak'
 import type { Day, Minutes, TimeBlock } from './types'
 
 export type BlockIssue =
@@ -13,6 +14,8 @@ export interface BlockAnalysis {
   /** Gibt es einen laufenden Block, der bis „jetzt“ gezählt wird? */
   running: boolean
   issues: BlockIssue[]
+  /** Zu kurze Mittagspause, auf 30 min aufgerundet (der Block danach zählt später). */
+  lunch: LunchRounding | null
 }
 
 /**
@@ -24,14 +27,17 @@ export function analyzeBlocks(blocks: TimeBlock[], nowMinutes: Minutes | null = 
   const issues: BlockIssue[] = []
   let running = false
   const ranges: { id: string; start: Minutes; end: Minutes }[] = []
+  const lunch = lunchRounding(blocks, nowMinutes)
 
   const perBlock = blocks.map((b): Minutes | null => {
     const start = clockToMinutes(b.start)
+    // Nach einer zu kurzen Mittagspause zählt der Block erst ab Pausenbeginn + 30 min.
+    const counted = countedStart(b, lunch)
     if (b.end === null) {
       if (nowMinutes !== null && nowMinutes >= start) {
         running = true
         ranges.push({ id: b.id, start, end: nowMinutes })
-        return nowMinutes - start
+        return Math.max(0, nowMinutes - counted)
       }
       issues.push({ kind: 'open', blockId: b.id })
       return null
@@ -42,7 +48,7 @@ export function analyzeBlocks(blocks: TimeBlock[], nowMinutes: Minutes | null = 
       return null
     }
     ranges.push({ id: b.id, start, end })
-    return end - start
+    return Math.max(0, end - counted)
   })
 
   const sorted = [...ranges].sort((a, b) => a.start - b.start)
@@ -53,7 +59,7 @@ export function analyzeBlocks(blocks: TimeBlock[], nowMinutes: Minutes | null = 
   }
 
   const total = perBlock.reduce<number>((sum, m) => sum + (m ?? 0), 0)
-  return { total, perBlock, running, issues }
+  return { total, perBlock, running, issues, lunch }
 }
 
 /**
@@ -97,6 +103,8 @@ export interface DayRange {
   end: Minutes
   running: boolean
   planned: boolean
+  /** Gestempelter Beginn, falls `start` wegen zu kurzer Mittagspause aufgerundet ist. */
+  stampedStart?: Minutes
 }
 
 /**
@@ -110,13 +118,19 @@ export function dayRanges(day: Day, nowMinutes: Minutes | null = null): DayRange
       ? [{ id: TOTAL_BLOCK_ID, index: 0, start: 0, end: day.totalMinutes, running: false, planned: false }]
       : []
   }
+  const lunch = lunchRounding(day.blocks, nowMinutes)
   return day.blocks.flatMap((b, index): DayRange[] => {
-    const start = clockToMinutes(b.start)
+    const stamped = clockToMinutes(b.start)
     const running = b.end === null
     const end = running ? nowMinutes : clockToMinutes(b.end!)
     // Ein eben erst begonnener Block (0 min) zählt mit – sonst flösse sein Block-Rest in einen anderen Block.
-    if (end === null || end < start || (end === start && !running)) return []
-    return [{ id: b.id, index, start, end, running, planned: !!b.planned }]
+    if (end === null || end < stamped || (end === stamped && !running)) return []
+    // Zu kurze Mittagspause: Der Block zählt erst ab Pausenbeginn + 30 min (höchstens bis zu seinem Ende).
+    const start = Math.min(countedStart(b, lunch), end)
+    if (start === end && !running) return []
+    const range: DayRange = { id: b.id, index, start, end, running, planned: !!b.planned }
+    if (start !== stamped) range.stampedStart = stamped
+    return [range]
   })
 }
 
@@ -124,8 +138,12 @@ export function dayRanges(day: Day, nowMinutes: Minutes | null = null): DayRange
 export function blockDurations(
   day: Day,
   nowMinutes: Minutes | null = null,
-): { id: string; minutes: Minutes; planned: boolean }[] {
+): { id: string; minutes: Minutes; planned: boolean; trimmed?: Minutes }[] {
   return dayRanges(day, nowMinutes)
     .sort((a, b) => a.start - b.start)
-    .map((r) => ({ id: r.id, minutes: r.end - r.start, planned: r.planned }))
+    .map((r) => {
+      const size = { id: r.id, minutes: r.end - r.start, planned: r.planned }
+      // durch die aufgerundete Mittagspause am Blockanfang weggefallene Minuten
+      return r.stampedStart === undefined ? size : { ...size, trimmed: r.start - r.stampedStart }
+    })
 }

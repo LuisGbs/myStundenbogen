@@ -236,6 +236,16 @@ function BlocksEditor({
                 </span>
               )}
               {block.planned && <span className="badge badge--muted">geplant</span>}
+              {analysis.lunch?.blockId === block.id && (
+                <span
+                  className="block-row__lunch"
+                  data-testid="lunch-rounding"
+                  title={`Mittagspause ${formatDuration(analysis.lunch.returnedAt - analysis.lunch.breakStart)} – wie in der Firmensoftware auf ${MIN_BREAK_MINUTES} min aufgerundet. Gestempelt ${minutesToClock(analysis.lunch.returnedAt)}, gezählt ab ${minutesToClock(analysis.lunch.countsFrom)}.`}
+                >
+                  Mittag {formatDuration(analysis.lunch.returnedAt - analysis.lunch.breakStart)} →{' '}
+                  {formatDuration(MIN_BREAK_MINUTES)} · zählt ab {minutesToClock(analysis.lunch.countsFrom)}
+                </span>
+              )}
             </span>
             <button
               type="button"

@@ -5,6 +5,7 @@ import {
   applyAmountInput,
   changeAllocationMode,
   formatAllocationValue,
+  isFixedMode,
   hasDayRest,
   modeForNewAllocation,
   type AllocationResult,
@@ -435,6 +436,15 @@ function AllocationRow({
         <span className="alloc-row__result num" data-testid="alloc-result" title="Berechnete Zeit">
           {minutes === null ? '–' : formatDuration(minutes)}
         </span>
+        {isFixedMode(allocation.mode) && minutes !== null && minutes < allocation.value && (
+          <span
+            className="alloc-row__trimmed muted small"
+            data-testid="alloc-trimmed"
+            title={`Eingetragen ${formatDuration(allocation.value)} – um ${formatDuration(allocation.value - minutes)} gekürzt, weil die Mittagspause auf 30 min aufgerundet wurde`}
+          >
+            −{formatDuration(allocation.value - minutes)} Mittag
+          </span>
+        )}
         {combined !== null && (
           <span
             className="alloc-row__combined num"
