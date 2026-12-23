@@ -12,7 +12,7 @@ import { defaultSettings } from './seed'
  * Version des Sicherungsformats. Bei jeder Änderung am Datenmodell erhöhen und
  * in MIGRATIONS eine Funktion „von Version n auf n+1“ ergänzen.
  */
-export const SCHEMA_VERSION = 11
+export const SCHEMA_VERSION = 12
 
 const MIGRATIONS: Record<number, (data: Record<string, unknown>) => Record<string, unknown>> = {
   // 1 → 2: Allocation.blockId ist neu und optional – alte Zeilen bleiben „frei verteilt“.
@@ -56,6 +56,8 @@ const MIGRATIONS: Record<number, (data: Record<string, unknown>) => Record<strin
   }),
   // 10 → 11: ActivityType.isDefault – ergänzt parseBackup über den Standardwert false.
   10: (data) => data,
+  // 11 → 12: Settings.tasksEnabled – ergänzt parseBackup über den Standardwert true.
+  11: (data) => data,
 }
 
 export interface BackupData {

@@ -40,6 +40,7 @@ export function SettingsPage() {
       <HolidayCard settings={settings} />
       <TemplateCard settings={settings} />
       <FillCard settings={settings} projects={projects} activityTypes={activityTypes} />
+      <TasksCard settings={settings} />
       <PrivacyCard />
       {toast}
     </div>
@@ -223,6 +224,30 @@ function FillCard({ settings, projects, activityTypes }: { settings: Settings; p
           ))}
         </select>
       </label>
+    </section>
+  )
+}
+
+function TasksCard({ settings }: { settings: Settings }) {
+  return (
+    <section className="card">
+      <header className="card__head">
+        <h2>Aufgaben</h2>
+        <label className="switch">
+          <input
+            type="checkbox"
+            aria-label="Aufgaben anzeigen"
+            checked={settings.tasksEnabled}
+            onChange={(e) => void updateSettings({ tasksEnabled: e.target.checked })}
+          />
+          <span className="switch__track" aria-hidden="true" />
+          <span className="switch__label">{settings.tasksEnabled ? 'an' : 'aus'}</span>
+        </label>
+      </header>
+      <p className="muted small">
+        Aus blendet den Reiter „Aufgaben“ und am Tag „Offen bei …“ aus. Vorhandene Aufgaben bleiben gespeichert und sind
+        beim Einschalten wieder da.
+      </p>
     </section>
   )
 }

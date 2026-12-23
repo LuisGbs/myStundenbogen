@@ -16,6 +16,7 @@ export function defaultSettings(): Settings {
     defaultFill: null,
     dayTemplate: DEFAULT_DAY_TEMPLATE.map((b) => ({ ...b })),
     weeklyMaxMinutes: DEFAULT_WEEKLY_MAX,
+    tasksEnabled: true,
   }
 }
 

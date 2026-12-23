@@ -18,6 +18,8 @@ interface Props {
   result: AllocationResult
   projects: Project[]
   activityTypes: ActivityType[]
+  /** Aufgaben-Teil eingeschaltet (Einstellungen)? Sonst kein „Offen bei …“. */
+  tasksEnabled: boolean
   onChange: (fn: (day: Day) => Day) => void
 }
 
@@ -30,7 +32,7 @@ const minutesNow = () => clockToMinutes(nowClock())
  * „Ich arbeite gerade an …“: Projekt antippen → es läuft im laufenden Block mit,
  * bis man wechselt, anhält oder ausstempelt. Ohne laufenden Block: einstempeln und loslegen.
  */
-export function NowWorking({ day, result, projects, activityTypes, onChange }: Props) {
+export function NowWorking({ day, result, projects, activityTypes, tasksEnabled, onChange }: Props) {
   const byRecency = useProjectsByRecency(day.date, projects).slice(0, CHIP_COUNT)
   // nach „neuer Abschnitt“ gleich in die (leere) Notiz schreiben
   const [focusNoteId, setFocusNoteId] = useState<string | null>(null)
@@ -140,7 +142,7 @@ export function NowWorking({ day, result, projects, activityTypes, onChange }: P
             ref={noteRef}
             className="input now-working__note"
             aria-label="Notiz (gerade)"
-            placeholder="Notiz: woran genau? (erscheint im Monat) – oder unten eine Aufgabe mit ▶ wählen"
+            placeholder={`Notiz: woran genau? (erscheint im Monat)${tasksEnabled ? ' – oder unten eine Aufgabe mit ▶ wählen' : ''}`}
             value={active.note}
             onCommit={(text) => {
               const note = text.trim()
@@ -176,7 +178,7 @@ export function NowWorking({ day, result, projects, activityTypes, onChange }: P
           )
         })}
       </div>
-      {activeProject && active && (
+      {tasksEnabled && activeProject && active && (
         <ProjectTaskPreview
           project={activeProject}
           activeNote={active.note}

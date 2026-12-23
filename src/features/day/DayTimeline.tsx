@@ -38,6 +38,8 @@ interface Props {
   nowMinutes: Minutes | null
   /** Laufender Block: bis zum voraussichtlichen Gehen zeichnen (Rest grau). */
   forecast: { blockId: string; end: Minutes } | null
+  /** Aufgaben-Teil eingeschaltet (Einstellungen)? Sonst kein Hinweis auf offene Aufgaben. */
+  tasksEnabled: boolean
   onChange: (fn: (day: Day) => Day) => void
 }
 
@@ -108,7 +110,7 @@ function dropTargetAt(x: number, y: number, blocks: TimelineBlock[], selfId: str
 
 const fullMessage = (block: TimelineBlock) => `Der Block ${block.label} ist schon voll belegt – zuerst ein Segment kürzen.`
 
-export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, forecast, onChange }: Props) {
+export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, forecast, tasksEnabled, onChange }: Props) {
   const byRecency = useProjectsByRecency(day.date, projects)
   const tasks = useTasks()
   const [chipDrag, setChipDrag] = useState<ChipDrag | null>(null)
@@ -465,7 +467,7 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
           maxMinutes={maxSegmentMinutes(selectedBlock, selected, shownResult.minutes[selected.id] ?? null)}
           projectName={projectById.get(selected.projectId)?.name ?? '?'}
           official={bookingTarget(projectById.get(selected.projectId), activityById.get(selected.activityTypeId))}
-          openTasks={totalOpen(openTaskCounts(tasks ?? []).get(selected.projectId))}
+          openTasks={tasksEnabled ? totalOpen(openTaskCounts(tasks ?? []).get(selected.projectId)) : 0}
           color={projectById.get(selected.projectId)?.color}
           activityTypes={activitiesOf(selected.projectId, activityTypes, selected.activityTypeId)}
           onActivity={(activityTypeId) =>

@@ -136,6 +136,8 @@ export interface Settings {
   dayTemplate: TemplateBlock[]
   /** Höchstarbeitszeit pro Woche (Mo–So), z.B. 45 h nach Arbeitsgesetz. */
   weeklyMaxMinutes: Minutes
+  /** Aufgaben-Teil zeigen (Reiter, „Offen bei …“, Hinweis in der Zeitleiste). Aus = nur ausgeblendet, nichts gelöscht. */
+  tasksEnabled: boolean
 }
 
 /**

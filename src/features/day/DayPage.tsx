@@ -92,7 +92,14 @@ export function DayPage({ date }: { date: ISODate }) {
         onChange={change}
       />
       {isToday && (
-        <NowWorking day={day} result={summary.allocation} projects={projects} activityTypes={activityTypes} onChange={change} />
+        <NowWorking
+          day={day}
+          result={summary.allocation}
+          projects={projects}
+          activityTypes={activityTypes}
+          tasksEnabled={settings.tasksEnabled}
+          onChange={change}
+        />
       )}
       <DayTimeline
         day={day}
@@ -101,6 +108,7 @@ export function DayPage({ date }: { date: ISODate }) {
         activityTypes={activityTypes}
         nowMinutes={nowMinutes}
         forecast={expected}
+        tasksEnabled={settings.tasksEnabled}
         onChange={change}
       />
       <AllocationSection

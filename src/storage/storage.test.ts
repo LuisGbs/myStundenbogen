@@ -37,7 +37,7 @@ import {
   updateProject,
   updateSettings,
 } from './repo'
-import { seedDefaults } from './seed'
+import { defaultSettings, seedDefaults } from './seed'
 
 beforeEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()))
@@ -612,5 +612,42 @@ describe('Standard-Tätigkeit (Datenstand 11 / Dexie v12)', () => {
     const copy = (await db.projects.toArray()).find((x) => x.name === 'Kopie')!
     const acts = await db.activityTypes.where('projectId').equals(copy.id).toArray()
     expect(acts.find((a) => a.isDefault)?.name).toBe('Meeting')
+  })
+})
+
+describe('Aufgaben-Teil ein/aus (Datenstand 12 / Dexie v13)', () => {
+  const base = { app: 'stundenbogen', data: { projects: [], activityTypes: [], days: [] } }
+
+  it('Sicherung von Stand 11 ohne Schalter: Aufgaben bleiben an', () => {
+    const file = parseBackup(JSON.stringify({ ...base, schemaVersion: 11, data: { ...base.data, settings: { id: 'settings' } } }))
+    expect(file.data.settings.tasksEnabled).toBe(true)
+  })
+
+  it('ausgeschaltet bleibt in der Sicherung aus, die Aufgaben sind trotzdem enthalten', async () => {
+    await db.settings.put({ ...defaultSettings(), tasksEnabled: false })
+    const p = await createProject({ name: 'Alpha' })
+    await createTask({ projectId: p.id, parentId: null, title: 'Pläne prüfen' })
+    const file = parseBackup(serializeBackup(await collectBackup()))
+    expect(file.data.settings.tasksEnabled).toBe(false)
+    expect(file.data.tasks.map((t) => t.title)).toEqual(['Pläne prüfen'])
+  })
+
+  it('Datenbank v12 → v13: Aufgaben bleiben an', async () => {
+    const { default: Dexie } = await import('dexie')
+    const { StundenbogenDB } = await import('./db')
+    const old = new Dexie('upgrade-v13')
+    old.version(12).stores({
+      projects: 'id, sortOrder',
+      activityTypes: 'id, projectId, sortOrder',
+      days: 'date',
+      settings: 'id',
+      meta: 'key',
+      tasks: 'id, projectId, parentId, sortOrder',
+    })
+    await old.table('settings').put({ id: 'settings' })
+    old.close()
+    const upgraded = new StundenbogenDB('upgrade-v13')
+    expect((await upgraded.settings.get('settings'))?.tasksEnabled).toBe(true)
+    upgraded.close()
   })
 })
