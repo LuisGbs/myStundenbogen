@@ -1,4 +1,5 @@
 import { isFixedMode, type AllocationResult } from './allocation'
+import { summarizeDay } from './day'
 import { dayRanges } from './dayTotal'
 import { formatDuration, minutesToClock } from './duration'
 import type { Allocation, Day, Minutes } from './types'
@@ -204,7 +205,9 @@ export function maxSegmentMinutes(
   resolved: Minutes | null = null,
 ): Minutes {
   const own = isFixedMode(allocation.mode) ? (resolved ?? allocation.value) : 0
-  return Math.max(block.minutes - (block.fixedMinutes - own), MIN_SEGMENT_MINUTES)
+  const available = block.minutes - (block.fixedMinutes - own)
+  // Eine kleine Lücke (z.B. 3 min) darf ein entsprechend kurzes Segment haben – nicht auf 5 min aufblasen.
+  return available >= 1 ? available : MIN_SEGMENT_MINUTES
 }
 
 /** Neue Dauer eines Segments, begrenzt auf [MIN, max]. */
@@ -278,11 +281,88 @@ export function insertSegment(
   const block = ctx.blocks.find((b) => b.id === blockId)
   if (!block) return null
   const free = block.minutes - block.fixedMinutes
-  if (free < MIN_SEGMENT_MINUTES) return null
   const hasBlockRest = allocations.some((a) => a.mode === 'blockRest' && ctx.blockOf[a.id] === blockId)
+  if (free < (hasBlockRest ? MIN_SEGMENT_MINUTES : 1)) return null
   const value = hasBlockRest ? Math.min(free, Math.max(MIN_SEGMENT_MINUTES, snapMinutes(free / 2))) : free
   const created: Allocation = { ...newAllocation, mode: 'timeline', value, blockId }
   return place(withFixedBlocks(allocations, ctx.blockOf), created, beforeId, ctx.blocks.map((b) => b.id))
+}
+
+/**
+ * Aufteilung ohne „proportional auffüllen“: Beim Einfügen zählt, was wirklich
+ * eingetragen ist – hochgerechnete Zeilen würden sonst freie Zeit verdecken.
+ */
+function plainLayout(day: Day, nowMinutes: Minutes | null) {
+  const plain: Day = { ...day, fillStrategy: 'none' }
+  const result = summarizeDay(plain, nowMinutes).allocation
+  return { result, blocks: layoutTimeline(plain, result, nowMinutes)?.blocks ?? [] }
+}
+
+/** Kontext für Verschieben/Einfügen aus dem Stand des Tages – immer frisch, nie aus der Anzeige. */
+export function placementContext(day: Day, nowMinutes: Minutes | null): PlacementContext {
+  const { result, blocks } = plainLayout(day, nowMinutes)
+  return { blockOf: result.blockOf, blocks }
+}
+
+/**
+ * Klick auf ein Projekt: füllt die erste noch freie Zeit des Tages – und nur die.
+ * Vorhandene Zeilen (auch Rest und „Rest im Block“) behalten Platz und Dauer.
+ * Reihenfolge: gestempelte Blöcke (Lücken unter 5 min nur, wenn es keine größere gibt),
+ * danach geplante. Nie mehr, als der Tag insgesamt noch offen hat.
+ * Gibt null zurück, wenn nichts mehr frei ist.
+ */
+export function fillOpenTime(
+  day: Day,
+  newAllocation: Omit<Allocation, 'mode' | 'value' | 'blockId'>,
+  nowMinutes: Minutes | null,
+): Day | null {
+  const { result, blocks } = plainLayout(day, nowMinutes)
+  const gaps = blocks
+    .map((b) => {
+      const open = b.segments.find((s) => s.kind === 'open')?.minutes ?? 0
+      return { blockId: b.id, planned: b.planned, minutes: Math.min(open, b.planned ? result.planned : result.open) }
+    })
+    .filter((g) => g.minutes > 0)
+  const stamped = gaps.filter((g) => !g.planned)
+  const gap = stamped.find((g) => g.minutes >= MIN_SEGMENT_MINUTES) ?? stamped[0] ?? gaps[0]
+  if (!gap) return null
+  const created: Allocation = { ...newAllocation, mode: 'timeline', value: gap.minutes, blockId: gap.blockId }
+  return {
+    ...day,
+    allocations: place(withFixedBlocks(day.allocations, result.blockOf), created, null, blocks.map((b) => b.id)),
+  }
+}
+
+/**
+ * Tages-Rest auf die Zeitleiste übernehmen: Verteilt er sich auf mehrere Blöcke,
+ * wird aus jedem Stück ein eigenes Segment (gleiche Tätigkeit und Notiz). So bleibt
+ * alles, wo es zu sehen war, statt die ganze Zeit in einen Block zu drängen.
+ * Gibt null zurück, wenn die Zeile kein Rest ist oder nur aus einem Stück besteht.
+ */
+export function splitRestToTimeline(
+  allocations: Allocation[],
+  allocationId: string,
+  blocks: Pick<TimelineBlock, 'id' | 'segments'>[],
+  blockOf: Record<string, string | null>,
+  makeId: () => string,
+): Allocation[] | null {
+  const rest = allocations.find((a) => a.id === allocationId)
+  if (rest?.mode !== 'rest') return null
+  const pieces = blocks.flatMap((b) =>
+    b.segments.filter((s) => s.allocationId === allocationId).map((s) => ({ blockId: b.id, minutes: s.minutes })),
+  )
+  if (pieces.length < 2) return null
+  const own = pieces.find((p) => p.blockId === blockOf[allocationId]) ?? pieces[0]
+  const order = blocks.map((b) => b.id)
+  const list = withFixedBlocks(allocations, blockOf).map((a): Allocation =>
+    a.id === allocationId ? { ...a, mode: 'timeline', value: own.minutes, blockId: own.blockId } : a,
+  )
+  return pieces
+    .filter((p) => p !== own)
+    .reduce(
+      (l, p) => place(l, { ...rest, id: makeId(), mode: 'timeline', value: p.minutes, blockId: p.blockId }, null, order),
+      list,
+    )
 }
 
 /** Ziel beim Verschieben: ein Block (null = Tag ohne Blöcke) und die Zeile, vor der es landet. */
@@ -315,8 +395,8 @@ export function moveAllocation(
     if (!block) return null
     if (moved.mode === 'timeline' && ctx.blockOf[allocationId] !== block.id) {
       const free = block.minutes - block.fixedMinutes
-      if (free < MIN_SEGMENT_MINUTES) return null
-      moved = { ...moved, value: Math.max(MIN_SEGMENT_MINUTES, Math.min(moved.value, free)) }
+      if (free < Math.min(MIN_SEGMENT_MINUTES, moved.value)) return null
+      moved = { ...moved, value: Math.min(moved.value, free) }
     }
     moved = { ...moved, blockId: block.id }
   }

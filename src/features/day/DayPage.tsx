@@ -102,6 +102,7 @@ export function DayPage({ date }: { date: ISODate }) {
         />
       )}
       <DayTimeline
+        key={date} // Auswahl und Meldungen gehören zum Tag
         day={day}
         result={summary.allocation}
         projects={projects}
