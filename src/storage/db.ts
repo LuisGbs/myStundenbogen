@@ -142,6 +142,17 @@ export class StundenbogenDB extends Dexie {
             if (typeof a.isDefault !== 'boolean') a.isDefault = false
           })
       })
+    // v13: Settings.tasksEnabled (Aufgaben-Teil ein/aus) – bleibt für alle an, bis man ihn ausschaltet.
+    this.version(13)
+      .stores({})
+      .upgrade(async (tx) => {
+        await tx
+          .table('settings')
+          .toCollection()
+          .modify((s: { tasksEnabled?: unknown }) => {
+            if (typeof s.tasksEnabled !== 'boolean') s.tasksEnabled = true
+          })
+      })
   }
 }
 

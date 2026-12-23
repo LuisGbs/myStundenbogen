@@ -28,7 +28,7 @@ export default function App() {
           <NavLink route={route} page="day" to={href.today()} label="Tag" />
           <NavLink route={route} page="month" to={href.month()} label="Monat" />
           <NavLink route={route} page="projects" to={href.projects()} label="Projekte" />
-          <NavLink route={route} page="tasks" to={href.tasks()} label="Aufgaben" />
+          {settings.tasksEnabled && <NavLink route={route} page="tasks" to={href.tasks()} label="Aufgaben" />}
           <NavLink route={route} page="settings" to={href.settings()} label="Einstellungen" />
         </nav>
         <div className="topbar__end">
@@ -41,9 +41,22 @@ export default function App() {
         {route.page === 'day' && <DayPage key={route.date} date={route.date} />}
         {route.page === 'month' && <MonthPage month={route.month} />}
         {route.page === 'projects' && <ProjectsPage />}
-        {route.page === 'tasks' && <TasksPage projectId={route.projectId} />}
+        {route.page === 'tasks' && (settings.tasksEnabled ? <TasksPage projectId={route.projectId} /> : <TasksDisabled />)}
         {route.page === 'settings' && <SettingsPage />}
       </main>
+    </div>
+  )
+}
+
+/** Alter Link oder Lesezeichen auf die Aufgaben, obwohl sie ausgeschaltet sind. */
+function TasksDisabled() {
+  return (
+    <div className="page page--narrow">
+      <section className="card">
+        <p>
+          Die Aufgaben sind ausgeschaltet. In den <a href={href.settings()}>Einstellungen</a> kannst du sie wieder einblenden.
+        </p>
+      </section>
     </div>
   )
 }
