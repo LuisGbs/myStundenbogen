@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { activitiesOf, defaultActivityId, withProject } from '../../domain/activities'
-import { chronologicalOrder, moveAllocation, type MoveTarget, type TimelineBlock } from '../../domain/timeline'
+import { chronologicalOrder, moveAllocation, splitRestToTimeline, type MoveTarget, type TimelineBlock } from '../../domain/timeline'
 import {
   applyAmountInput,
   changeAllocationMode,
@@ -145,10 +145,16 @@ export function AllocationSection({ day, result, projects, activityTypes, settin
   const changeMode = (a: Allocation, mode: AllocationMode) => {
     const minutes = result.minutes[a.id] ?? null
     const blockId = blockOf[a.id]
-    changeRow(a.id, (current) => ({
-      ...changeAllocationMode(current, mode, minutes, result.total),
-      ...(blockId ? { blockId } : {}),
-    }))
+    setAllocations(
+      (list) =>
+        // Tages-Rest über mehrere Blöcke → je Block ein Segment
+        (mode === 'timeline' && splitRestToTimeline(list, a.id, timelineBlocks, blockOf, newId)) ||
+        list.map((current) =>
+          current.id === a.id
+            ? { ...changeAllocationMode(current, mode, minutes, result.total), ...(blockId ? { blockId } : {}) }
+            : current,
+        ),
+    )
   }
 
   const updateRowDrag = (next: RowDrag | null) => {

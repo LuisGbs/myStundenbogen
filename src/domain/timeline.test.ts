@@ -3,6 +3,7 @@ import { changeAllocationMode } from './allocation'
 import { emptyDay, summarizeDay } from './day'
 import {
   chronologicalOrder,
+  fillOpenTime,
   insertionBefore,
   insertSegment,
   layoutTimeline,
@@ -10,6 +11,7 @@ import {
   moveAllocation,
   resizeSegment,
   snapMinutes,
+  splitRestToTimeline,
   TOTAL_BLOCK_ID,
   type PlacementContext,
 } from './timeline'
@@ -293,5 +295,121 @@ describe('Verschieben', () => {
       ['c', 'pm'],
       ['m', 'pm'],
     ])
+  })
+})
+
+describe('fillOpenTime (Klick auf ein Projekt)', () => {
+  const base = { id: 'neu', projectId: 'p', activityTypeId: 'buero', note: '' }
+  const fill = (day: Day, now: number | null = null) => fillOpenTime(day, base, now)
+  const neu = (day: Day | null) => day?.allocations.find((a) => a.id === 'neu')
+
+  it('Vormittag mit „Rest im Block“ voll, Nachmittag frei → füllt den Nachmittag, halbiert nichts', () => {
+    const day = withRows([alloc('r', 'blockRest', 0, 'am')])
+    const next = fill(day)!
+    expect(neu(next)).toMatchObject({ mode: 'timeline', value: 243, blockId: 'pm' })
+    expect(summarizeDay(next).allocation).toMatchObject({ minutes: { r: 255, neu: 243 }, status: 'ok' })
+  })
+
+  it('voller Tag (Rest, Rest im Block oder feste Zeilen) → null', () => {
+    expect(fill(withRows([alloc('r', 'rest')]))).toBeNull()
+    expect(fill(withRows([alloc('a', 'blockRest', 0, 'am'), alloc('b', 'blockRest', 0, 'pm')]))).toBeNull()
+    expect(fill(withRows([alloc('a', 'timeline', 255, 'am'), alloc('b', 'duration', 243, 'pm')]))).toBeNull()
+    expect(fill(emptyDay('2026-10-14'))).toBeNull()
+  })
+
+  it('kleine Lücken unter 5 min zuletzt, aber auch sie werden gefüllt', () => {
+    const day = withRows([alloc('a', 'timeline', 252, 'am'), alloc('b', 'timeline', 43, 'pm')])
+    expect(neu(fill(day))).toMatchObject({ value: 200, blockId: 'pm' })
+    const small = withRows([alloc('a', 'timeline', 252, 'am'), alloc('b', 'timeline', 243, 'pm')])
+    const next = fill(small)!
+    expect(neu(next)).toMatchObject({ value: 3, blockId: 'am' })
+    // … und lassen sich danach nicht über den Block hinaus aufziehen
+    expect(maxSegmentMinutes(layout(next)!.blocks[0], neu(next)!)).toBe(3)
+  })
+
+  it('Block überbucht → nur so viel, wie der Tag noch offen hat', () => {
+    const next = fill(withRows([alloc('a', 'duration', 300, 'am')]))!
+    expect(neu(next)).toMatchObject({ value: 198, blockId: 'pm' })
+    expect(summarizeDay(next).allocation.status).toBe('ok')
+  })
+
+  it('gestempelte Zeit vor geplanter', () => {
+    const blocks = [
+      { id: 'am', start: '07:00', end: '11:00', planned: true },
+      { id: 'pm', start: '12:00', end: '16:00' },
+    ]
+    const day: Day = { ...emptyDay('2026-10-14'), blocks }
+    const next = fill(day)!
+    expect(neu(next)).toMatchObject({ blockId: 'pm', value: 240 })
+    expect(fillOpenTime(next, { ...base, id: 'zwei' }, null)!.allocations.find((a) => a.id === 'zwei')).toMatchObject({
+      blockId: 'am',
+      value: 240,
+    })
+  })
+
+  it('laufender Block mit aktivem Projekt bleibt unberührt', () => {
+    const day: Day = {
+      ...emptyDay('2026-10-14'),
+      blocks: [
+        { id: 'am', start: '07:00', end: '11:00' },
+        { id: 'pm', start: '12:00', end: null },
+      ],
+      allocations: [alloc('a', 'timeline', 180, 'am'), alloc('jetzt', 'blockRest', 0, 'pm')],
+    }
+    const next = fill(day, 14 * 60)!
+    expect(neu(next)).toMatchObject({ blockId: 'am', value: 60 })
+    expect(summarizeDay(next, 14 * 60).allocation.minutes.jetzt).toBe(120)
+    expect(fillOpenTime(next, { ...base, id: 'zwei' }, 14 * 60)).toBeNull()
+  })
+
+  it('„proportional auffüllen“ verdeckt keine freie Zeit', () => {
+    const day: Day = { ...withRows([alloc('a', 'timeline', 60, 'am')]), fillStrategy: 'proportional' }
+    const next = fill(day)!
+    expect(neu(next)).toMatchObject({ blockId: 'am', value: 195 })
+    expect(next.fillStrategy).toBe('proportional')
+  })
+
+  it('ändert nie die Dauer vorhandener Zeilen und verteilt nie zu viel', () => {
+    const modes: Allocation['mode'][] = ['duration', 'timeline', 'percent', 'rest', 'blockRest']
+    for (const m1 of modes)
+      for (const m2 of modes)
+        for (const b1 of ['am', 'pm', undefined])
+          for (const b2 of ['am', 'pm', undefined])
+            for (const v of [10, 60, 97]) {
+              const day = withRows([alloc('a', m1, v, b1), alloc('b', m2, 30, b2)])
+              const before = summarizeDay(day).allocation
+              const next = fill(day)
+              if (!next) {
+                expect(before.open).toBeLessThanOrEqual(0)
+                continue
+              }
+              const after = summarizeDay(next).allocation
+              expect(after.minutes).toMatchObject(before.minutes)
+              expect(after.blockOf).toMatchObject(before.blockOf)
+              expect(after.open).toBeGreaterThanOrEqual(0)
+              expect(after.open).toBeLessThan(before.open)
+            }
+  })
+})
+
+describe('splitRestToTimeline', () => {
+  it('Rest über zwei Blöcke → je Block ein Segment, nichts ragt über', () => {
+    const day = withRows([alloc('a', 'timeline', 55, 'am'), { ...alloc('r', 'rest', 0, 'am'), note: 'Ticket' }])
+    const { blockOf, blocks } = { blockOf: summarizeDay(day).allocation.blockOf, blocks: layout(day)!.blocks }
+    const next = withRows(splitRestToTimeline(day.allocations, 'r', blocks, blockOf, () => 'r2')!)
+    expect(segs(next, 0)).toEqual([
+      ['bound', 'a', 55],
+      ['bound', 'r', 200],
+    ])
+    expect(segs(next, 1)).toEqual([['bound', 'r2', 243]])
+    expect(next.allocations.map((a) => a.note)).toEqual(['', 'Ticket', 'Ticket'])
+  })
+
+  it('nur ein Stück oder kein Rest → null (normaler Moduswechsel)', () => {
+    const day = withRows([alloc('a', 'timeline', 255, 'am'), alloc('r', 'rest', 0, 'pm')])
+    const { blockOf } = summarizeDay(day).allocation
+    const { blocks } = layout(day)!
+    expect(splitRestToTimeline(day.allocations, 'r', blocks, blockOf, () => 'x')).toBeNull()
+    expect(splitRestToTimeline(day.allocations, 'a', blocks, blockOf, () => 'x')).toBeNull()
   })
 })

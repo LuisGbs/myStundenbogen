@@ -95,6 +95,7 @@ export function DayPage({ date }: { date: ISODate }) {
         <NowWorking day={day} result={summary.allocation} projects={projects} activityTypes={activityTypes} onChange={change} />
       )}
       <DayTimeline
+        key={date} // Auswahl und Meldungen gehören zum Tag
         day={day}
         result={summary.allocation}
         projects={projects}

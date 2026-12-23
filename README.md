@@ -31,11 +31,12 @@ Persönliche Web-App, um jeden Tag schnell festzuhalten, **wie lange** gearbeite
 - **Zeitleiste** im Tag
   - Die Stempel-Blöcke erscheinen als Balken. Projekte zieht man direkt in einen Block; sie liegen dort lückenlos hintereinander.
   - Den rechten Rand eines Projekts ziehen (oder Pfeiltasten): Die folgenden Projekte rücken nach und behalten ihre Länge; länger geht nur, bis das letzte ans Blockende stößt.
-  - Klick auf ein Projekt: Dauer direkt eintragen (wird auf den Platz im Block begrenzt), Tätigkeit, Entfernen.
+  - **Klick auf ein Projekt über der Zeitleiste** füllt die erste freie Zeit – und nur die: Vorhandene Segmente (auch Rest und Rest im Block) werden nie geteilt oder gekürzt. Ist nichts mehr frei, ändert sich nichts und es erscheint ein Hinweis; bewusst dazwischen geht per Ziehen.
+  - Klick auf ein Segment: Dauer direkt eintragen (wird auf den Platz im Block begrenzt), Tätigkeit, Entfernen.
   - **Ganze Segmente ziehen**: innerhalb eines Blocks umsortieren oder in einen anderen Block (Einfügemarke zeigt die Stelle; zu wenig Platz → Dauer wird begrenzt).
   - **Jede Zeile steht in einem Block**, in der Reihenfolge der Liste – egal ob h:mm, %, Rest, Block-Rest oder Zeitleiste. Zeilen ohne festen Block (neu hinzugefügt) kommen in den Block, in dem gerade Platz ist.
   - **Rest im Block** (im Panel oder Modus „Block-Rest“): bekommt, was in seinem Block neben allen anderen Zeilen (auch h:mm und %) frei ist, und wächst/schrumpft mit.
-  - Der Modus bestimmt nur, wie die Dauer entsteht und ob die Zeile oben ziehbar ist: **Zeitleiste** und Block-Rest lassen sich oben verschieben, h:mm/%/Rest erscheinen oben blass und gesperrt (Klick → „Auf Zeitleiste übernehmen“). Umstellen verschiebt nichts.
+  - Der Modus bestimmt nur, wie die Dauer entsteht und ob die Zeile oben ziehbar ist: **Zeitleiste** und Block-Rest lassen sich oben verschieben, h:mm/%/Rest erscheinen oben blass und gesperrt (Klick → „Auf Zeitleiste übernehmen“). Umstellen verschiebt nichts; ein Tages-Rest über mehrere Blöcke wird dabei zu einem Segment je Block.
   - Die Liste ist nach Blöcken gruppiert (z.B. „07:00–11:33“, „12:03–16:30“). Mit dem Griff ≡ (ziehen oder ↑/↓) verschiebt man jede Zeile – im Block oder in einen anderen Block.
   - Gleiches Projekt + Tätigkeit vor und nach der Pause: je Block eine Zeile mit „Σ“ (Summe); im Monat und im Export ist es eine Zeile.
   - Die offene Zeit ist gestreift.

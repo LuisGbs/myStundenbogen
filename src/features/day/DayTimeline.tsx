@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { changeAllocationMode, type AllocationResult } from '../../domain/allocation'
 import { summarizeDay } from '../../domain/day'
 import { formatDuration, minutesToClock, parseDuration } from '../../domain/duration'
@@ -6,17 +6,19 @@ import { activitiesOf, defaultActivityId } from '../../domain/activities'
 import { bookingTarget } from '../../domain/labels'
 import { newId } from '../../domain/id'
 import {
+  fillOpenTime,
   insertionBefore,
   insertSegment,
   layoutTimeline,
   maxSegmentMinutes,
   MIN_SEGMENT_MINUTES,
   moveAllocation,
+  placementContext,
   resizeSegment,
   snapMinutes,
   SNAP_MINUTES,
+  splitRestToTimeline,
   type MoveTarget,
-  type PlacementContext,
   type TimelineBlock,
   type TimelineSegment,
 } from '../../domain/timeline'
@@ -40,6 +42,9 @@ interface Props {
   forecast: { blockId: string; end: Minutes } | null
   onChange: (fn: (day: Day) => Day) => void
 }
+
+/** Neue Zeile, bevor Block und Dauer feststehen. */
+type NewSegment = Omit<Allocation, 'mode' | 'value' | 'blockId'>
 
 /** Ziehen eines Projekt-Chips in einen Block (Pointer Events → Maus und Touch). */
 interface ChipDrag {
@@ -79,8 +84,19 @@ interface Resize {
   startValue: Minutes
   pxPerMinute: number
   value: Minutes
+  /** Weit genug bewegt – ein Klick mit leichtem Wackeln ändert die Dauer nicht. */
+  active: boolean
   /** Losgelassen und gespeichert – Vorschau bleibt, bis der neue Wert aus der Datenbank da ist. */
   committed: boolean
+}
+
+/** Ab so viel Bewegung (px) wird aus einem Klick ein Ziehen. */
+const DRAG_THRESHOLD = 5
+
+/** Liegt der Zeiger noch auf dem Element? */
+function isInside(el: Element, x: number, y: number): boolean {
+  const r = el.getBoundingClientRect()
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
 }
 
 /** Block unter dem Zeiger und die Uhrzeit (Minute) an dieser Stelle. */
@@ -135,7 +151,6 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
   const layout = layoutTimeline(shownDay, shownResult, nowMinutes, forecast)
   if (!layout) return null
 
-  const ctx: PlacementContext = { blockOf: shownResult.blockOf, blocks: layout.blocks }
   const allocationById = new Map(shownDay.allocations.map((a) => [a.id, a]))
   const projectById = new Map(projects.map((p) => [p.id, p]))
   const activityById = new Map(activityTypes.map((a) => [a.id, a]))
@@ -148,25 +163,46 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
 
   // ---------- Projekt in einen Block einfügen ----------
 
-  const addToBlock = (projectId: string, block: TimelineBlock, beforeId: string | null) => {
+  // Gerechnet wird immer mit dem gespeicherten Stand (`d`), nicht mit der Anzeige – sonst
+  // würde ein schneller zweiter Klick dieselbe freie Zeit noch einmal vergeben.
+  const addSegment = (projectId: string, insert: (d: Day, base: NewSegment) => Day | null, full: string) => {
     const base = { id: newId(), projectId, activityTypeId: defaultActivityId(projectId, activityTypes), note: '' }
-    if (!insertSegment(day.allocations, block.id, beforeId, base, ctx)) {
-      setMessage(fullMessage(block))
+    if (!insert(day, base)) {
+      setMessage(full)
       return
     }
     setMessage(null)
     setSelectedId(base.id)
-    onChange((d) => {
-      const next = insertSegment(d.allocations, block.id, beforeId, base, ctx)
-      return next ? { ...d, allocations: next } : d
-    })
+    onChange((d) => insert(d, base) ?? d)
   }
+
+  const addToBlock = (projectId: string, block: TimelineBlock, beforeId: string | null) =>
+    addSegment(
+      projectId,
+      (d, base) => {
+        const next = insertSegment(d.allocations, block.id, beforeId, base, placementContext(d, nowMinutes))
+        return next && { ...d, allocations: next }
+      },
+      fullMessage(block),
+    )
+
+  /** Klick: nur freie Zeit füllen, nie ein vorhandenes Segment teilen. */
+  const addToOpenTime = (projectId: string) =>
+    addSegment(
+      projectId,
+      (d, base) => fillOpenTime(d, base, nowMinutes),
+      day.allocations.some((a) => a.mode === 'rest' || a.mode === 'blockRest')
+        ? 'Keine freie Zeit mehr. Zum Einfügen das Projekt in einen Block ziehen – der „Rest“ dort macht Platz.'
+        : 'Keine freie Zeit mehr – zuerst ein Segment kürzen.',
+    )
 
   const updateChipDrag = (next: ChipDrag | null) => {
     chipDragRef.current = next
     setChipDrag(next)
   }
-  const isDragged = (d: ChipDrag, x: number, y: number) => d.active || Math.hypot(x - d.startX, y - d.startY) > 5
+  // Gezogen wird erst, wenn der Zeiger den Chip verlässt – sonst ginge ein Klick mit leichtem Wackeln verloren.
+  const isDragged = (d: ChipDrag, chip: Element, x: number, y: number) =>
+    d.active || (Math.hypot(x - d.startX, y - d.startY) > DRAG_THRESHOLD && !isInside(chip, x, y))
 
   const chipHandlers = (projectId: string) => ({
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
@@ -177,7 +213,7 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
     onPointerMove: (e: PointerEvent<HTMLButtonElement>) => {
       const d = chipDragRef.current
       if (!d) return
-      const active = isDragged(d, e.clientX, e.clientY)
+      const active = isDragged(d, e.currentTarget, e.clientX, e.clientY)
       const over = active ? blockAt(e.clientX, e.clientY, layout.blocks) : null
       updateChipDrag({ ...d, x: e.clientX, y: e.clientY, active, overBlock: over?.block.id ?? null })
     },
@@ -185,27 +221,38 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
       const d = chipDragRef.current
       if (!d) return
       updateChipDrag(null)
-      if (isDragged(d, e.clientX, e.clientY)) {
+      if (isDragged(d, e.currentTarget, e.clientX, e.clientY)) {
         const over = dropTargetAt(e.clientX, e.clientY, layout.blocks, null)
         if (over) addToBlock(d.projectId, over.block, over.beforeId)
         return
       }
-      // Einfacher Klick: hinten in den ersten Block mit freiem Platz.
-      const target = layout.blocks.find((b) => b.minutes - b.fixedMinutes >= MIN_SEGMENT_MINUTES) ?? layout.blocks[0]
-      addToBlock(d.projectId, target, null)
+      addToOpenTime(d.projectId)
     },
     onPointerCancel: () => updateChipDrag(null),
+    // Tastatur (Enter/Leertaste): Klick ohne Zeiger
+    onClick: (e: MouseEvent) => {
+      if (e.detail === 0) addToOpenTime(projectId)
+    },
   })
 
   // ---------- Ganzes Segment verschieben ----------
 
   const moveTo = (allocationId: string, target: MoveTarget, block: TimelineBlock) => {
-    if (!moveAllocation(day.allocations, allocationId, target, ctx)) {
+    const move = (d: Day) => moveAllocation(d.allocations, allocationId, target, placementContext(d, nowMinutes))
+    const next = move(day)
+    if (!next) {
       setMessage(fullMessage(block))
       return
     }
     setMessage(null)
-    onChange((d) => ({ ...d, allocations: moveAllocation(d.allocations, allocationId, target, ctx) ?? d.allocations }))
+    // An derselben Stelle losgelassen: war als Klick gemeint
+    const samePlace =
+      target.blockId === shownResult.blockOf[allocationId] && next.every((a, i) => a.id === day.allocations[i].id)
+    if (samePlace) {
+      setSelectedId(allocationId)
+      return
+    }
+    onChange((d) => ({ ...d, allocations: move(d) ?? d.allocations }))
   }
 
   const updateSegmentDrag = (next: SegmentDrag | null) => {
@@ -217,13 +264,12 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return
       e.currentTarget.setPointerCapture(e.pointerId)
-      suppressClickRef.current = false
       updateSegmentDrag({ allocationId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false })
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
       const d = segmentDragRef.current
       if (!d) return
-      const active = d.active || Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5
+      const active = d.active || Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > DRAG_THRESHOLD
       if (active) updateSegmentDrag({ ...d, x: e.clientX, y: e.clientY, active })
     },
     onPointerUp: (e: PointerEvent<HTMLDivElement>) => {
@@ -259,7 +305,7 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
       role: 'slider',
       tabIndex: 0,
       'aria-label': `Dauer ${segmentName(allocation)}`,
-      'aria-valuemin': MIN_SEGMENT_MINUTES,
+      'aria-valuemin': Math.min(MIN_SEGMENT_MINUTES, max),
       'aria-valuemax': max,
       'aria-valuenow': current,
       'aria-valuetext': formatDuration(current),
@@ -275,20 +321,25 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
           startValue: current,
           pxPerMinute: frame.getBoundingClientRect().width / block.displayMinutes,
           value: current,
+          active: false,
           committed: false,
         })
       },
       onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
         const r = resizeRef.current
         if (!r || r.committed) return
-        const value = snapMinutes(r.startValue + (e.clientX - r.startX) / r.pxPerMinute)
-        if (value !== r.value) updateResize({ ...r, value })
+        const dx = e.clientX - r.startX
+        if (!r.active && Math.abs(dx) <= DRAG_THRESHOLD) return
+        const value = snapMinutes(r.startValue + dx / r.pxPerMinute)
+        if (value !== r.value || !r.active) updateResize({ ...r, value, active: true })
       },
       onPointerUp: () => {
         const r = resizeRef.current
         if (!r || r.committed) return
         if (r.value === r.startValue) {
           updateResize(null)
+          // Nur angeklickt: Segment auswählen, wie beim Klick daneben
+          if (!r.active) setSelectedId(allocation.id)
           return
         }
         updateResize({ ...r, committed: true })
@@ -315,9 +366,11 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
     const blockId = shownResult.blockOf[allocation.id]
     onChange((d) => ({
       ...d,
-      allocations: d.allocations.map((a) =>
-        a.id === allocation.id ? { ...changeAllocationMode(a, mode, minutes, shownResult.total), ...(blockId ? { blockId } : {}) } : a,
-      ),
+      allocations:
+        (mode === 'timeline' && splitRestToTimeline(d.allocations, allocation.id, layout.blocks, shownResult.blockOf, newId)) ||
+        d.allocations.map((a) =>
+          a.id === allocation.id ? { ...changeAllocationMode(a, mode, minutes, shownResult.total), ...(blockId ? { blockId } : {}) } : a,
+        ),
     }))
   }
   const dragProject = chipDrag?.active ? projectById.get(chipDrag.projectId) : undefined
@@ -334,7 +387,7 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
       <header className="card__head">
         <h2>Zeitleiste</h2>
         <span className="muted small">
-          Projekt in einen Block ziehen · Segment ziehen zum Verschieben · rechten Rand ziehen zum Anpassen
+          Projekt anklicken (füllt freie Zeit) oder in einen Block ziehen · Segment ziehen zum Verschieben · rechten Rand ziehen zum Anpassen
         </span>
       </header>
 
@@ -344,7 +397,7 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
             key={p.id}
             type="button"
             className="chip timeline__chip"
-            title="In einen Block ziehen (Klick: in den ersten freien Block)"
+            title="Klick: füllt die erste freie Zeit · Ziehen: an eine bestimmte Stelle"
             data-testid={`timeline-chip-${p.name}`}
             {...chipHandlers(p.id)}
           >
@@ -429,13 +482,19 @@ export function DayTimeline({ day, result, projects, activityTypes, nowMinutes, 
                     style={{ left: `${s.left}%`, width: `${s.width}%`, background: s.kind === 'open' ? undefined : color }}
                     title={`${name} ${formatDuration(s.minutes)}${SEGMENT_HINT[s.kind]}`}
                     data-testid={movable ? `segment-${name}` : s.kind === 'open' ? undefined : `${s.kind === 'spill' ? 'spill' : 'locked'}-${name}`}
+                    // Neue Zeigeraktion: Die Klick-Sperre vom letzten Ziehen gilt nicht mehr (auch für gesperrte Segmente)
+                    onPointerDownCapture={() => {
+                      suppressClickRef.current = false
+                    }}
                     {...(movable ? segmentDragHandlers(s.allocationId!) : {})}
                     onClick={() => {
                       if (suppressClickRef.current) {
                         suppressClickRef.current = false
                         return
                       }
-                      if (s.allocationId) setSelectedId(s.allocationId)
+                      if (!s.allocationId) return
+                      setMessage(null)
+                      setSelectedId(s.allocationId)
                     }}
                   >
                     <span>
